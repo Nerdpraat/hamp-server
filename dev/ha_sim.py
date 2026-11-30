@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from simulation import SPECS, Sim  # noqa: E402
 
 HA = os.environ.get("HA_URL", "http://homeassistant:8123")
-HUB_URL = os.environ.get("HUB_URL", "http://telemetry.nerdpraat.nl")
+HUB_URL = os.environ.get("HUB_URL", "http://energy-hub:8000")
 HUB_KEY = os.environ["HUB_KEY"]
 HUB_UI_KEY = os.environ["HUB_UI_KEY"]
 HUB_SITE = os.environ.get("HUB_SITE", "home")
@@ -106,9 +106,11 @@ class HomeAssistant:
         self.token_at = 0.0
 
     async def wait_until_up(self) -> None:
+        # manifest.json needs no auth and stays there for good, unlike the onboarding endpoints,
+        # which Home Assistant removes once onboarding is finished.
         while True:
             try:
-                async with self.s.get(f"{HA}/api/onboarding") as r:
+                async with self.s.get(f"{HA}/manifest.json") as r:
                     if r.status == 200:
                         return
             except aiohttp.ClientError:
@@ -125,7 +127,8 @@ class HomeAssistant:
     async def login(self) -> None:
         """Onboard (first run) or log in, and keep a fresh access token."""
         async with self.s.get(f"{HA}/api/onboarding") as r:
-            steps = {x["step"]: x["done"] for x in await r.json()}
+            # The endpoint is gone once onboarding is finished (404): then every step is done.
+            steps = {x["step"]: x["done"] for x in await r.json()} if r.status == 200 else {}
         if not steps.get("user", True):
             log.info("creating user %s", USER)
             async with self.s.post(f"{HA}/api/onboarding/users", json={

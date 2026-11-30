@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import protocol_schemas as schemas  # noqa: E402
 
 KEY = "unit-test-key-0123456789"
+STATIC_SOURCE = "static"     # the `source` a static slot must carry, as in the real server
 
 
 from catalogue import DEVICES  # noqa: E402
@@ -55,11 +56,17 @@ class FakeHub:
                 if sid not in sensors:
                     return {"type": "error", "code": "invalid_config", "message": f"unknown sensor {sid!r}",
                             "path": f"instances[{i}].sensors.{sid}"}
-                if "fixed" in entry and not sensors[sid]["allow_fixed"]:
-                    return {"type": "error", "code": "invalid_config", "message": "no fixed value",
-                            "path": f"instances[{i}].sensors.{sid}.fixed"}
-                if "source" in entry and sensors[sid].get("fixed_only"):
-                    return {"type": "error", "code": "invalid_config", "message": "fixed value only",
+                static = "entity" not in sensors[sid]["selector"]
+                source = entry.get("source")
+                if source is None:
+                    return {"type": "error", "code": "invalid_config", "message": "needs a 'source'",
+                            "path": f"instances[{i}].sensors.{sid}"}
+                if static and source != STATIC_SOURCE:
+                    return {"type": "error", "code": "invalid_config",
+                            "message": f"static slot: its source must be {STATIC_SOURCE!r}",
+                            "path": f"instances[{i}].sensors.{sid}.source"}
+                if not static and source == STATIC_SOURCE:
+                    return {"type": "error", "code": "invalid_config", "message": "takes an entity",
                             "path": f"instances[{i}].sensors.{sid}.source"}
         return None
 

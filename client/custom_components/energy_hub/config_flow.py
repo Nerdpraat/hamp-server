@@ -23,7 +23,7 @@ from .const import (
 )
 from .discovery import async_read_energy_prefs
 from .mapper import InstanceDef, Slot, discover, manual_id
-from .ws_client import AuthError, ProtocolError, fetch_hello, normalize_url
+from .ws_client import AuthError, ProtocolError, entity_filter, fetch_hello, normalize_url, slot_is_static
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,41 +31,48 @@ _CONNECT_ERRORS = (aiohttp.ClientError, asyncio.TimeoutError, OSError, ProtocolE
 FIXED_SUFFIX = " (fixed value)"
 
 
+def _as_list(value: Any) -> list[Any]:
+    """A selector filter value: the server may write one item or a list."""
+    if value is None:
+        return []
+    return list(value) if isinstance(value, (list, tuple)) else [value]
+
+
 def device_label(device: dict[str, Any]) -> str:
     return f"{device['name']} ({device['category']})"
 
 
 def _selector_config(sensor: dict[str, Any]) -> EntitySelectorConfig:
-    flt: dict[str, Any] = {"domain": list(sensor["selector"].get("domain") or ["sensor"])}
-    if sensor["selector"].get("device_class"):
-        flt["device_class"] = list(sensor["selector"]["device_class"])
+    wanted = entity_filter(sensor)
+    flt: dict[str, Any] = {"domain": _as_list(wanted.get("domain")) or ["sensor"]}
+    if wanted.get("device_class"):
+        flt["device_class"] = _as_list(wanted["device_class"])
     return EntitySelectorConfig(filter=[flt])
 
 
 def _number_config(sensor: dict[str, Any]) -> NumberSelectorConfig:
     """The fixed-number box of a slot. The server's `selector.number` decides min, max, step, unit and
     mode. Without it (price slots, or an older server) the defaults are a 0..1000 box."""
-    given = sensor["selector"].get("number") or {}
+    given = (sensor.get("selector") or {}).get("number") or {}
     number: dict[str, Any] = {
         "min": given.get("min", 0), "max": given.get("max", 1000), "step": given.get("step", "any"),
         "mode": NumberSelectorMode.SLIDER if given.get("mode") == "slider" else NumberSelectorMode.BOX,
     }
-    unit = given.get("unit_of_measurement") or (sensor.get("unit") if sensor.get("fixed_only") else None)
+    unit = given.get("unit_of_measurement") or (sensor.get("unit") if slot_is_static(sensor) else None)
     if unit:
         number["unit_of_measurement"] = unit
     return NumberSelectorConfig(**number)
 
 
 def sensor_schema(device: dict[str, Any]) -> dict[vol.Marker, Any]:
-    """One optional entity field per sensor slot. Dynamic fields have no translations, so the
-    field *name* is the slot's name; price slots get a second field for a fixed number."""
+    """One optional field per sensor slot. Dynamic fields have no translations, so the field *name*
+    is the slot's name: an entity picker, or a number box for a static slot."""
     fields: dict[vol.Marker, Any] = {}
     for s in device["sensors"]:
-        fixed_only = bool(s.get("fixed_only"))
-        if not fixed_only:
-            fields[vol.Optional(s["name"])] = EntitySelector(_selector_config(s))
-        if s["allow_fixed"] or fixed_only:
+        if slot_is_static(s):
             fields[vol.Optional(s["name"] + FIXED_SUFFIX)] = NumberSelector(_number_config(s))
+        else:
+            fields[vol.Optional(s["name"])] = EntitySelector(_selector_config(s))
     return fields
 
 
@@ -76,7 +83,7 @@ def slots_markdown(device: dict[str, Any]) -> str:
 def device_class_ok(hass: HomeAssistant, entity_id: str, sensor: dict[str, Any]) -> bool:
     """Home Assistant checks only the domain of a chosen entity. Check the device class here,
     when the entity has a state to tell it by."""
-    wanted = sensor["selector"].get("device_class") or []
+    wanted = _as_list(entity_filter(sensor).get("device_class"))
     state = hass.states.get(entity_id)
     if not wanted or state is None:
         return True
@@ -89,7 +96,7 @@ def slots_from_input(hass: HomeAssistant, device: dict[str, Any], user_input: di
     slots: list[Slot] = []
     errors: dict[str, str] = {}
     for s in device["sensors"]:
-        entity = None if s.get("fixed_only") else user_input.get(s["name"])
+        entity = None if slot_is_static(s) else user_input.get(s["name"])
         fixed = user_input.get(s["name"] + FIXED_SUFFIX)
         if entity and fixed is not None:
             errors[s["name"] + FIXED_SUFFIX] = "entity_and_fixed"
@@ -113,7 +120,7 @@ def suggested_values(device: dict[str, Any], instance: InstanceDef) -> dict[str,
         if sensor is None:
             continue
         if slot.entity_id is not None:
-            if not sensor.get("fixed_only"):
+            if not slot_is_static(sensor):
                 out[sensor["name"]] = slot.entity_id
         else:
             out[sensor["name"] + FIXED_SUFFIX] = slot.fixed

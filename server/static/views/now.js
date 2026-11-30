@@ -3,11 +3,12 @@ import { api, liveSocketUrl } from '../api.js';
 import { h } from '../cards.js';
 import { colorFor, createChart, lineOption } from '../charts.js';
 import { formatNumber, formatPower } from '../format.js';
-import { batteriesWithCapacity, storedEnergy, unitClass } from '../transform.js';
+import { batteriesWithCapacity, consumptionPower, hasConsumptionPower, storedEnergy, unitClass } from '../transform.js';
 
 export const needsDate = false;
 
 const WINDOW_MS = 3600 * 1000;
+const CONSUMPTION = { name: 'Consumption', color: '#e1e1e1' };
 const GROUP_TITLES = {
   power: 'Power', temperature: 'Temperature', level: 'Level',
   '/kWh': 'Price', '/m3': 'Price', 'L/min': 'Flow', other: 'Other',
@@ -23,10 +24,9 @@ function setStored(t, soc) {
   if (kwh !== null) t.v.textContent = `${formatNumber(kwh, 1)} kWh`;
 }
 
-/** Returns a dispose function. */
-export async function renderNow(el, site, isStale) {
-  const { entities, instances } = await api.devices(site);
-  if (isStale()) return () => {};
+/** `devices` is the /devices payload, loaded by the caller. Returns a dispose function. */
+export async function renderNow(el, site, isStale, devices) {
+  const { entities, instances } = devices;
   const gauges = entities.filter((e) => e.kind === 'gauge');
   if (!gauges.length) {
     el.append(h('div', { class: 'empty', text: 'No live (gauge) entities configured for this site.' }));
@@ -73,13 +73,15 @@ export async function renderNow(el, site, isStale) {
   for (const [group, ents] of Object.entries(groups)) {
     const box = h('div', { class: 'chart' });
     wrap.append(h('section', { class: 'card' }, h('h2', {}, h('span', { text: GROUP_TITLES[group] || group })), box));
-    boxes.push([box, ents]);
+    boxes.push([box, ents, group]);
   }
   // Create charts only after the whole grid is laid out, otherwise they measure a partial layout.
-  for (const [box, ents] of boxes) {
+  for (const [box, ents, group] of boxes) {
     const unit = ents[0].unit === 'W' ? 'kW' : ents[0].unit;
     const scale = ents[0].unit === 'W' ? 1000 : 1;
-    charts.push({ chart: createChart(box), ents, unit, scale });
+    // The power chart gets the net home consumption on top: grid + solar + battery.
+    const consumption = group === 'power' && hasConsumptionPower(ents);
+    charts.push({ chart: createChart(box), ents, unit, scale, consumption });
   }
   // First draw builds the chart; later draws only merge new data, so the legend page and any
   // series the user switched off stay as they are.
@@ -88,7 +90,7 @@ export async function renderNow(el, site, isStale) {
     const now = Date.now();
     const cutoff = now - WINDOW_MS;
     const window = { min: cutoff, max: now };
-    for (const { chart, ents, unit, scale } of charts) {
+    for (const { chart, ents, unit, scale, consumption } of charts) {
       const list = ents.map((e, i) => {
         buffers[e.key] = buffers[e.key].filter((p) => p[0] >= cutoff);
         return {
@@ -96,6 +98,13 @@ export async function renderNow(el, site, isStale) {
           data: buffers[e.key].map((p) => [p[0], p[1] / scale]),
         };
       });
+      if (consumption) {
+        const div = unit === 'kW' ? 1000 : 1;   // consumptionPower is in W
+        list.push({
+          name: CONSUMPTION.name, color: CONSUMPTION.color, dashed: true, front: true,
+          data: consumptionPower(ents, buffers).map(([t, w]) => [t, w / div]),
+        });
+      }
       if (firstDraw) {
         chart.setOption(lineOption(list, unit, (v) => `${formatNumber(v, 2)} ${unit}`, window));
       } else {

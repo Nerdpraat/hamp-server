@@ -166,6 +166,64 @@ export function netGridPower(entities, gauges) {
   return [...net.entries()].sort((a, b) => a[0] - b[0]);
 }
 
+// Power roles that make up the net home consumption, with their sign.
+// battery_power is positive while discharging, so it adds to what the home can use.
+const CONSUMPTION_PARTS = [
+  ['grid_power_import', 1], ['grid_power_export', -1], ['solar_power', 1], ['battery_power', 1],
+];
+/** A net home consumption can only be computed when the grid power is known. */
+const CONSUMPTION_GRID_ROLES = ['grid_power_import', 'grid_power_export'];
+
+/** True when `entities` has the power sensors needed for a net home consumption. */
+export function hasConsumptionPower(entities) {
+  return (entities || []).some((e) => CONSUMPTION_GRID_ROLES.includes(e.role));
+}
+
+const toWatts = (entity, v) => (entity.unit === 'kW' ? v * 1000 : v);
+
+/**
+ * Net home consumption in W over time: grid import - grid export + solar + battery discharge,
+ * the same sum Home Assistant uses for its "Consumption" line.
+ *
+ * `points` maps entity key -> [[ts, value, ...], ...]; both the Now view buffers ([ts, value])
+ * and the server gauge payload ([ts, avg, min, max]) fit. Series are sampled independently, so
+ * every timestamp of any part becomes a point, with the last known value of the other parts
+ * (a step function). Points before every part has a value are left out, as the sum would be
+ * missing a term there.
+ */
+export function consumptionPower(entities, points) {
+  const parts = [];
+  for (const [role, sign] of CONSUMPTION_PARTS) {
+    for (const e of entities || []) {
+      if (e.role !== role) continue;
+      const data = (points?.[e.key] || [])
+        .filter((p) => p[1] !== null && p[1] !== undefined)
+        .map((p) => [p[0], sign * toWatts(e, p[1])])
+        .sort((a, b) => a[0] - b[0]);
+      if (data.length) parts.push(data);
+    }
+  }
+  if (!parts.length) return [];
+  const start = Math.max(...parts.map((d) => d[0][0]));
+  const times = [...new Set(parts.flatMap((d) => d.map((p) => p[0])))].filter((t) => t >= start).sort((a, b) => a - b);
+  const at = parts.map(() => 0);
+  const out = [];
+  for (const t of times) {
+    let sum = 0;
+    parts.forEach((d, i) => {
+      while (at[i] + 1 < d.length && d[at[i] + 1][0] <= t) at[i] += 1;
+      sum += d[at[i]][1];
+    });
+    out.push([t, sum]);
+  }
+  return out;
+}
+
+/** True when the site has at least one sensor with this role. */
+export function hasRole(entities, role) {
+  return (entities || []).some((e) => e.role === role);
+}
+
 /** Group gauges by what they measure, for the Now view: power, temperature, level, or the unit. */
 export function unitClass(entity) {
   const u = entity.unit || '';

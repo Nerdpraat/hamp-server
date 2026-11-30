@@ -2,7 +2,9 @@
 import { barOption, colorFor, createChart, lineOption, PALETTE, TEXT } from './charts.js';
 import { renderDistribution } from './distribution.js';
 import { formatCost, formatNumber, formatPct, formatValue, prettyUnit } from './format.js';
-import { devicesDetail, netGridPower, sankeyData, sensorSummary, storedSeries, totalsRows } from './transform.js';
+import {
+  devicesDetail, hasRole, netGridPower, sankeyData, sensorSummary, storedSeries, totalsRows,
+} from './transform.js';
 
 export function h(tag, props = {}, ...children) {
   const n = document.createElement(tag);
@@ -33,7 +35,6 @@ function empty(c, msg) {
   c.append(h('div', { class: 'empty', text: msg }));
 }
 
-const hasRole = (d, role) => d.entities.some((e) => e.role === role);
 const unitOf = (d, role) => d.entities.find((e) => e.role === role)?.unit || 'kWh';
 
 // ---------------------------------------------------------------- electricity
@@ -130,7 +131,7 @@ export function distributionCard(parent, d) {
 export function balanceCard(parent, d) {
   const v = d.summary.values;
   const unit = unitOf(d, 'grid_import');
-  if (!hasRole(d, 'grid_import')) return null;
+  if (!hasRole(d.entities, 'grid_import')) return null;
   const c = card(parent, 'Grid energy balance');
   c.classList.add('balance');
   c.append(h('div', { class: 'line',
@@ -169,14 +170,14 @@ export function gaugeTiles(parent, d) {
     tiles.append(t);
     createChart(box).setOption(gaugeOption(pct, color, text));
   };
-  if (hasRole(d, 'grid_import')) {
+  if (hasRole(d.entities, 'grid_import')) {
     const keep = s.values.grid_import > 0 ? (s.net_grid / s.values.grid_import) * 100 : 0;
     add('Net imported from the grid', keep, '#488fc2', formatValue(s.net_grid, unit));
   }
-  if (hasRole(d, 'solar_energy')) {
+  if (hasRole(d.entities, 'solar_energy')) {
     add('Self-consumed solar energy', s.self_consumed_solar_pct, '#ff9800', formatPct(s.self_consumed_solar_pct));
   }
-  if (hasRole(d, 'grid_import')) {
+  if (hasRole(d.entities, 'grid_import')) {
     add('Self-sufficiency', s.self_sufficiency_pct, '#4db6ac', formatPct(s.self_sufficiency_pct));
   }
   parent.append(tiles);

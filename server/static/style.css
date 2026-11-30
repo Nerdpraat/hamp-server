@@ -48,15 +48,25 @@ button:disabled { opacity: .45; cursor: default; }
 #tabs a.active { color: var(--text); border-bottom-color: var(--text); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #666; display: inline-block; }
 .dot.online { background: #43a047; }
+/* Phones: fit all five tabs and keep the header rows from being squeezed. */
+@media (max-width: 640px) {
+  #topbar .row1 { padding: 0 10px; gap: 6px; }
+  .crumb { gap: 6px; font-size: 15px; }
+  #logout { flex-shrink: 0; padding: 6px 8px; }
+  #tabs { padding: 0 2px; }
+  #tabs a { padding: 0 10px; }
+}
 
 #view { padding: 20px 28px 110px; }
 .grid { display: grid; gap: 28px; }
-.grid.summary { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); align-items: start; }
+/* min(x, 100%) keeps the track from being wider than the screen, which would scroll the whole page
+   sideways and leave the sticky header only as wide as the viewport. */
+.grid.summary { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-items: start; }
 .grid.electricity { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); align-items: start; }
 .grid.electricity > .col { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 .grid.gas { grid-template-columns: minmax(0, 1fr); max-width: 1000px; }
 .grid.devices { grid-template-columns: minmax(0, 1fr); max-width: 1200px; }
-@media (max-width: 900px) { .grid.electricity { grid-template-columns: minmax(0, 1fr); } #view { padding: 12px; } }
+@media (max-width: 900px) { .grid.electricity { grid-template-columns: minmax(0, 1fr); } #view { padding: 12px 12px 92px; } }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; }
 .card h2 { margin: 0 0 8px; font-size: 22px; font-weight: 400; display: flex;
@@ -66,7 +76,7 @@ button:disabled { opacity: .45; cursor: default; }
 .chart.tall { height: 360px; }
 .chart.sankey { height: 340px; }
 .chart.small { height: 200px; }
-.device-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-top: 4px; }
+.device-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 18px; margin-top: 4px; }
 .device-chart .n { color: var(--muted); margin-bottom: 2px; }
 .card .now-tiles { margin-bottom: 12px; }
 .empty { color: var(--muted); padding: 24px 0; text-align: center; }
@@ -90,13 +100,13 @@ table.totals td.name { text-align: left; }
 .tiles .tile .chart { height: 150px; }
 .tiles .tile .cap { margin-top: -18px; padding-bottom: 8px; color: var(--text); }
 
-.now-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-bottom: 24px; }
-.now-tiles .tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.now-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 14px; margin-bottom: 24px; }
+.now-tiles .tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
 .now-tiles .tile .v { font-size: 26px; margin: 4px 0; }
-.now-tiles .tile .n { color: var(--muted); }
-.now-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 24px; }
+.now-tiles .tile .n { color: var(--muted); overflow-wrap: anywhere; }
+.now-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 24px; }
 
-.overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+.overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 20px; }
 .site-card { cursor: pointer; }
 .site-card:hover, .site-card:focus-visible { border-color: var(--accent); outline: none; }
 .site-card.offline .name, .site-card.offline .tiles-row { opacity: .5; }
@@ -112,27 +122,47 @@ table.totals td.name { text-align: left; }
 .site-card h2 .dot { margin-left: 10px; background: #e53935; }
 .site-card h2 .dot.online { background: #43a047; }
 .site-card .tiles-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.site-card .tile { background: #232323; border-radius: 8px; padding: 10px 12px; }
+.site-card .tile { background: #232323; border-radius: 8px; padding: 10px 12px; min-width: 0; }
 .site-card .tile .n { color: var(--muted); }
 .site-card .tile .v { font-size: 22px; margin: 4px 0 2px; }
-.site-card .tile .sub { color: var(--muted); font-size: 12px; min-height: 1.2em; }
+.site-card .tile .sub { color: var(--muted); font-size: 12px; min-height: 1.2em; overflow-wrap: anywhere; }
 .site-card .tile.grid .v { color: var(--grid); }
 .site-card .tile.grid.export .v { color: var(--export); }
 .site-card .tile.solar .v { color: var(--solar); }
 .site-card .tile.battery .v { color: var(--battery-out); }
 @media (max-width: 900px) { .overview-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Phones: the single-line "All sites" row does not fit, so lay it out like a normal site card. */
+@media (max-width: 640px) {
+  .site-card.total { display: block; padding: 10px 12px; }
+  .site-card.total h2 { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .site-card.total .tile { display: block; padding: 8px 10px; background: #232323; }
+  .site-card.total .tile .v { font-size: 18px; margin: 2px 0; }
+  .site-card.total .tile .n, .site-card.total .tile .sub { font-size: 11px; }
+  .site-card.total .tile .sub { white-space: normal; }
+  .site-card .tile { padding: 8px 10px; }
+  .site-card .tile .v { font-size: 19px; }
+}
 
 #datebar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex;
   align-items: center; gap: 10px; background: #1f1f1f; border: 1px solid var(--border);
-  border-radius: 12px; padding: 12px 18px; box-shadow: 0 4px 18px rgba(0,0,0,.6); z-index: 6; }
+  border-radius: 12px; padding: 12px 18px; box-shadow: 0 4px 18px rgba(0,0,0,.6); z-index: 6;
+  max-width: calc(100% - 16px); }
 #datebar #range-label { min-width: 150px; font-size: 18px; }
 #datebar .pill { background: #07384a; color: var(--accent); border-color: transparent; border-radius: 16px; }
 #datebar button#prev, #datebar button#next { font-size: 20px; line-height: 1; padding: 4px 12px; background: transparent; border: 0; }
+/* Phones: the bar is wider than the screen at the default sizes and would be cut off. */
+@media (max-width: 640px) {
+  #datebar { bottom: 12px; gap: 4px; padding: 8px 10px; }
+  #datebar #range-label { min-width: 0; font-size: 15px; white-space: nowrap; }
+  #datebar #mode { padding: 6px 4px; }
+  #datebar button#prev, #datebar button#next { padding: 4px 6px; }
+}
 
 #login { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; align-items: center;
   justify-content: center; z-index: 20; }
 #login form { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  padding: 28px; display: flex; flex-direction: column; gap: 12px; width: 320px; }
+  padding: 28px; display: flex; flex-direction: column; gap: 12px; width: 320px;
+  max-width: calc(100% - 24px); }
 #login h1 { margin: 0 0 8px; font-weight: 400; }
 #login-error { color: #ef5350; min-height: 1.2em; margin: 0; }
 .loading { color: var(--muted); padding: 40px; text-align: center; }

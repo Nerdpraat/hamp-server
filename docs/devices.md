@@ -118,7 +118,7 @@ A role tells the dashboard what a sensor means. Roles are fixed in the server co
 | `gas` | counter | m3 | + | gas consumption |
 | `water` | counter | m3 | + | water consumption (Devices tab only) |
 | `device_energy` | counter | kWh | + | individual device energy, listed under Individual devices |
-| `grid_power_import`, `grid_power_export` | gauge | W | | both positive; the Power sources chart shows import minus export |
+| `grid_power_import`, `grid_power_export` | gauge | W | | both positive; the Power sources chart shows import minus export, and the Now tab's Power chart their net consumption line |
 | `solar_power` | gauge | W | | solar power |
 | `battery_power` | gauge | W | | positive while discharging |
 | `battery_soc` | gauge | % | | battery level (the mean over all batteries is shown) |

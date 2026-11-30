@@ -86,9 +86,9 @@ energy dashboard.
 | Overview | the landing page: one card per site with live grid (net import/export), solar and battery (power and level) numbers, pushed over a websocket (`/ws/overview`) as they change. An "All sites" card at the top sums them. The Grid value is blue while importing and purple while exporting. Click a site card to open that site's Summary. Each site has a green (connected) or red (disconnected) dot, and hovering over it shows the last connected time. Offline sites are greyed out. A value shows "–" when the site has no fresh sensor for it. Uses the roles `grid_power_import`, `grid_power_export`, `solar_power`, `battery_power` and `battery_soc` |
 | Summary | energy distribution, totals with cost, power sources, electricity, gas |
 | Electricity | import, export, solar, battery, devices, untracked consumption, energy flow |
-| Gas | gas consumption |
+| Gas | gas consumption. The tab is hidden for a site without a gas sensor |
 | Devices | every device that has no dedicated view, such as a heat pump or a water meter: a headline value and a chart per sensor. New device types in `devices.yaml` show up here without code changes |
-| Now | live values of every instantaneous sensor and the last hour |
+| Now | live values of every instantaneous sensor and the last hour. The Power chart adds a dashed **Consumption** line: the net home consumption, grid import - grid export + solar + battery discharge, like Home Assistant's energy dashboard. It needs a grid power sensor |
 
 ## Security
 

@@ -40,7 +40,12 @@ class InstanceDef:
     discovered: bool = False
 
     def to_message(self) -> dict[str, Any]:
-        """The instance as sent in the protocol `config` message."""
+        """The instance as the forwarder takes it.
+
+        A slot with a fixed value belongs to a static slot and goes out as `{"source": "static"}`
+        with the value in a `states` message; the forwarder does that conversion, because only it
+        knows the server's catalogue.
+        """
         sensors: dict[str, Any] = {}
         for s in self.slots:
             sensors[s.sensor_id] = {"fixed": s.fixed} if s.entity_id is None else {"source": s.entity_id}
@@ -115,11 +120,10 @@ def _entity_slot(sensor_id: str, entity: Any, **kw: Any) -> Slot | None:
 
 
 def _price_slot(sensor_id: str, entity: Any, number: Any) -> Slot | None:
-    if _is_entity(entity):
-        return Slot(sensor_id, entity_id=entity)
-    if isinstance(number, (int, float)) and not isinstance(number, bool) and number >= 0:
-        return Slot(sensor_id, fixed=float(number))
-    return None
+    """A price slot takes a price entity. A plain number from the energy dashboard cannot be
+    forwarded: a `config` sensor entry carries a `source`, and only a static slot (one with a
+    number, select or boolean selector) may stand in for a value."""
+    return Slot(sensor_id, entity_id=entity) if _is_entity(entity) else None
 
 
 def _build(device: str, name: str, primary: Any, slots: Iterable[Slot | None]) -> InstanceDef | None:

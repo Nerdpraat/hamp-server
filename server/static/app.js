@@ -3,6 +3,7 @@ import { api, setUnauthorizedHandler } from './api.js';
 import { disposeAll, restoreLegends, snapshotLegends } from './charts.js';
 import { loadHistory } from './data.js';
 import { isCurrent, rangeLabel, shiftDate } from './format.js';
+import { hasRole } from './transform.js';
 import * as summary from './views/summary.js';
 import * as electricity from './views/electricity.js';
 import * as gas from './views/gas.js';
@@ -14,6 +15,8 @@ import { renderOverview } from './views/overview.js';
 const HISTORY_VIEWS = { summary, electricity, gas, devices };
 const VIEWS = ['overview', 'summary', 'electricity', 'gas', 'devices', 'now'];
 const LIVE_VIEWS = ['overview', 'now'];   // no date bar, no history refresh
+// Tabs that only make sense for a site that has the sensors behind them.
+const OPTIONAL_TABS = { gas: (entities) => hasRole(entities, 'gas') };
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -60,12 +63,29 @@ function route() {
   $('tabs').hidden = overview;
   if (overview) $('crumb-all').setAttribute('aria-current', 'page');
   else $('crumb-all').removeAttribute('aria-current');
+  // On a phone the tab strip is wider than the screen; keep the current tab in sight.
+  if (!overview) $('tabs').querySelector('a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function cleanup() {
   if (disposeLive) { disposeLive(); disposeLive = null; }
   stopLiveRefresh();
   disposeAll();
+}
+
+/**
+ * Hides the tabs this site has no data for, Gas without a gas sensor. Returns true when the
+ * current view is one of them and the browser was sent to the Summary instead, which renders again.
+ */
+function syncTabs(entities) {
+  let leaving = false;
+  for (const [view, present] of Object.entries(OPTIONAL_TABS)) {
+    const show = present(entities);
+    $('tabs').querySelector(`a[data-view="${view}"]`).hidden = !show;
+    if (!show && state.view === view) leaving = true;
+  }
+  if (leaving) location.hash = '#/summary';
+  return leaving;
 }
 
 // ---------------------------------------------------------------- live refresh of history views
@@ -100,7 +120,9 @@ async function silentRefresh() {
   const token = renderToken;       // a normal render started meanwhile makes this one obsolete
   lastRefresh = Date.now();
   try {
-    const data = await loadHistory(state.site, state.date, state.mode);
+    const devicesData = await api.devices(state.site);
+    if (token !== renderToken || syncTabs(devicesData.entities)) return;
+    const data = await loadHistory(state.site, state.date, state.mode, devicesData);
     if (token !== renderToken) return;
     const legends = snapshotLegends();
     const scrollY = window.scrollY;
@@ -145,16 +167,22 @@ async function render() {
       if (stale()) { dispose(); return; }
       disposeLive = dispose;
       el.querySelector('.loading')?.remove();
-    } else if (state.view === 'now') {
+      return;
+    }
+    // What the site has decides which tabs exist, so the device list comes first. Both the
+    // live and the history views get it, so it is fetched once per render.
+    const devicesData = await api.devices(state.site);
+    if (stale() || syncTabs(devicesData.entities)) return;
+    if (state.view === 'now') {
       // Attach first: ECharts needs a laid-out container to measure its size.
       const holder = document.createElement('div');
       el.append(holder);
-      const dispose = await renderNow(holder, state.site, stale);
+      const dispose = await renderNow(holder, state.site, stale, devicesData);
       if (stale()) { dispose(); return; }
       disposeLive = dispose;
       el.querySelector('.loading')?.remove();
     } else {
-      const data = await loadHistory(state.site, state.date, state.mode);
+      const data = await loadHistory(state.site, state.date, state.mode, devicesData);
       if (stale()) return;
       el.replaceChildren();
       HISTORY_VIEWS[state.view].render(el, data);

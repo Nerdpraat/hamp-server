@@ -1,14 +1,20 @@
-"""A small device catalogue shared by the client tests (the shape of the protocol `hello.devices`)."""
+"""A small device catalogue shared by the client tests (the shape of the protocol `hello.devices`).
+
+A slot carries one native Home Assistant selector with exactly one type, as the server sends it:
+`entity` takes an entity id, `number` is a static slot whose value the client sends in `states`.
+"""
 
 
-def sensor(sid, name, kind, unit, allow_fixed=False, device_class=None, fixed_only=False, number=None):
-    selector = {"domain": ["sensor"]}
-    if device_class:
-        selector["device_class"] = [device_class]
-    if number:
-        selector["number"] = number
+def sensor(sid, name, kind, unit, device_class=None, number=None):
+    if number is not None:
+        selector = {"number": number}
+    else:
+        entity = {"domain": ["sensor"]}
+        if device_class:
+            entity["device_class"] = [device_class]
+        selector = {"entity": entity}
     return {"id": sid, "name": name, "description": name, "kind": kind, "unit": unit,
-            "allow_fixed": allow_fixed or fixed_only, "fixed_only": fixed_only, "selector": selector}
+            "selector": selector}
 
 
 DEVICES = [
@@ -17,7 +23,7 @@ DEVICES = [
         sensor("power", "Power", "gauge", "W", device_class="power"),
         sensor("energy_charged", "Energy Charged", "counter", "kWh", device_class="energy"),
         sensor("energy_discharged", "Energy Discharged", "counter", "kWh", device_class="energy"),
-        sensor("capacity", "Capacity", "gauge", "Wh", fixed_only=True,
+        sensor("capacity", "Capacity", "gauge", "Wh",
                number={"min": 0, "max": 100000, "step": 0.1, "unit_of_measurement": "Wh", "mode": "box"})]},
     {"id": "electricitymeter", "name": "Electricity Meter", "description": "Grid", "category": "utilities",
      "sensors": [
@@ -25,7 +31,7 @@ DEVICES = [
          sensor("energy_export", "Energy Export", "counter", "kWh", device_class="energy"),
          sensor("power_import", "Power Import", "gauge", "W", device_class="power"),
          sensor("power_export", "Power Export", "gauge", "W", device_class="power"),
-         sensor("price_import", "Import Price", "gauge", "/kWh", allow_fixed=True)]},
+         sensor("price_import", "Import Price", "gauge", "/kWh")]},
     {"id": "heatpump", "name": "Heatpump", "description": "Heating", "category": "climate", "sensors": [
         sensor("power", "Power", "gauge", "W", device_class="power"),
         sensor("supply_temp", "Supply Temperature", "gauge", "°C", device_class="temperature"),

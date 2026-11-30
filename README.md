@@ -88,7 +88,7 @@ energy dashboard.
 | Electricity | import, export, solar, battery, devices, untracked consumption, energy flow |
 | Gas | gas consumption |
 | Devices | every device that has no dedicated view, such as a heat pump or a water meter: a headline value and a chart per sensor. New device types in `devices.yaml` show up here without code changes |
-| Now | live values of every instantaneous sensor and the last hour |
+| Now | live values of every instantaneous sensor and the last hour. The Power chart adds a dashed **Consumption** line: the net home consumption, grid import - grid export + solar + battery discharge, like Home Assistant's energy dashboard. It needs a grid power sensor |
 
 ## Security
 

@@ -60,6 +60,8 @@ function route() {
   $('tabs').hidden = overview;
   if (overview) $('crumb-all').setAttribute('aria-current', 'page');
   else $('crumb-all').removeAttribute('aria-current');
+  // On a phone the tab strip is wider than the screen; keep the current tab in sight.
+  if (!overview) $('tabs').querySelector('a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function cleanup() {

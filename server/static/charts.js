@@ -100,8 +100,10 @@ export function lineOption(seriesList, unit, formatter, window) {
     },
     series: seriesList.map((s) => ({
       type: 'line', name: s.name, data: s.data, showSymbol: false, smooth: false,
-      lineStyle: { width: 1.5, color: s.color }, itemStyle: { color: s.color },
+      lineStyle: { width: 1.5, color: s.color, type: s.dashed ? 'dashed' : 'solid' },
+      itemStyle: { color: s.color },
       areaStyle: s.area ? { color: s.color, opacity: 0.25 } : undefined,
+      z: s.front ? 5 : 2,
     })),
   };
 }

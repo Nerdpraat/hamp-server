@@ -66,7 +66,9 @@ def test_discover_unified_layout():
     assert s["energy_import"].entity_id == "sensor.p1_import"
     assert s["energy_export"].entity_id == "sensor.p1_export"
     assert s["price_import"].entity_id == "sensor.tariff" and s["price_import"].fixed is None
-    assert s["price_export"].fixed == 0.08 and s["price_export"].entity_id is None
+    # A price given as a plain number has no slot: `config` carries sources, and only a static
+    # slot (number, select or boolean selector) may stand in for a value.
+    assert "price_export" not in s
     # the one signed power sensor feeds both power slots, split by sign
     assert (s["power_import"].entity_id, s["power_import"].transform) == ("sensor.p1_power", POSITIVE)
     assert (s["power_export"].entity_id, s["power_export"].transform) == ("sensor.p1_power", NEGATIVE)
@@ -82,7 +84,7 @@ def test_discover_unified_layout():
         "power": "sensor.bat_power", "state_of_charge": "sensor.bat_soc"}
 
     (gas,) = found["gasmeter"]
-    assert slots(gas)["consumption"].entity_id == "sensor.gas_m3" and slots(gas)["price"].fixed == 1.5
+    assert slots(gas)["consumption"].entity_id == "sensor.gas_m3" and "price" not in slots(gas)
 
     cars = {i.name: i for i in found["consumer_device"]}
     assert set(cars) == {"Autolader", "Desk"}                         # named, and from the friendly name
@@ -102,7 +104,7 @@ def test_discover_legacy_layout_gives_one_meter_per_import_and_export_list_entry
     meters = discover(LEGACY, name_for)
     assert [m.name for m in meters] == ["Electricity Meter 1", "Electricity Meter 2"]
     first, second = (slots(m) for m in meters)
-    assert first["energy_import"].entity_id == "sensor.imp1" and first["price_import"].fixed == 0.3
+    assert first["energy_import"].entity_id == "sensor.imp1" and "price_import" not in first
     assert first["energy_export"].entity_id == "sensor.exp1"
     assert first["price_export"].entity_id == "sensor.exp_price"
     assert first["power_import"].entity_id == "sensor.gridp"           # the power sensor goes to the first

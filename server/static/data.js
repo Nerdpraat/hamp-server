@@ -1,13 +1,14 @@
 // Loads everything a historical view needs for one site and range.
+// `devices` is the /devices payload, loaded by the caller: it also decides which tabs exist.
 import { api } from './api.js';
 import { computeRange } from './format.js';
 import { counterArrays, makeBuckets } from './transform.js';
 
 const EMPTY = { series: {} };
 
-export async function loadHistory(site, date, mode) {
+export async function loadHistory(site, date, mode, devices) {
   const range = computeRange(date, mode);
-  const { entities, instances } = await api.devices(site);
+  const { entities, instances } = devices;
   const counterKeys = entities.filter((e) => e.kind === 'counter').map((e) => e.key);
   const gaugeKeys = entities.filter((e) => e.kind === 'gauge').map((e) => e.key);
   const gaugeRes = mode === 'day' ? '5m' : '1h';

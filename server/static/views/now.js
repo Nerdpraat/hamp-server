@@ -24,10 +24,9 @@ function setStored(t, soc) {
   if (kwh !== null) t.v.textContent = `${formatNumber(kwh, 1)} kWh`;
 }
 
-/** Returns a dispose function. */
-export async function renderNow(el, site, isStale) {
-  const { entities, instances } = await api.devices(site);
-  if (isStale()) return () => {};
+/** `devices` is the /devices payload, loaded by the caller. Returns a dispose function. */
+export async function renderNow(el, site, isStale, devices) {
+  const { entities, instances } = devices;
   const gauges = entities.filter((e) => e.kind === 'gauge');
   if (!gauges.length) {
     el.append(h('div', { class: 'empty', text: 'No live (gauge) entities configured for this site.' }));

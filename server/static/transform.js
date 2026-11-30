@@ -219,6 +219,11 @@ export function consumptionPower(entities, points) {
   return out;
 }
 
+/** True when the site has at least one sensor with this role. */
+export function hasRole(entities, role) {
+  return (entities || []).some((e) => e.role === role);
+}
+
 /** Group gauges by what they measure, for the Now view: power, temperature, level, or the unit. */
 export function unitClass(entity) {
   const u = entity.unit || '';

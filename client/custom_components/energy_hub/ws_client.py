@@ -24,6 +24,27 @@ AUTH_RETRY_SECONDS = 300.0
 REPLACED_WAIT_SECONDS = 60.0     # another client uses this key: do not fight over it
 BATCH_LIMIT = 500
 CLOCK_SKEW_WARNING = 300.0
+STATIC_SOURCE = "static"         # the `source` of a static slot, per docs/protocol.md
+# A slot's selector is a native Home Assistant selector with exactly one type. `entity` takes an
+# entity id; `number`, `select` and `boolean` are static: their value travels in `states`.
+SELECTOR_TYPES = ("entity", "number", "select", "boolean")
+
+
+def selector_type(slot: dict[str, Any]) -> str:
+    """The type of a catalogue slot's selector, `entity` when the server named none."""
+    selector = slot.get("selector") or {}
+    return next((t for t in SELECTOR_TYPES if t in selector), "entity")
+
+
+def slot_is_static(slot: dict[str, Any]) -> bool:
+    """True when the slot holds a value the client sends itself instead of an entity."""
+    return selector_type(slot) != "entity"
+
+
+def entity_filter(slot: dict[str, Any]) -> dict[str, Any]:
+    """The filter of an `entity` selector: domain, device_class, ..."""
+    inner = (slot.get("selector") or {}).get("entity")
+    return dict(inner) if isinstance(inner, dict) else {}
 
 
 class AuthError(Exception):
@@ -110,6 +131,7 @@ class Forwarder:
         self._tasks: list[asyncio.Task] = []
         self._stopped = False
         self._allowed: set[str] | None = None  # keys the server knows (None until the first config)
+        self._statics: dict[str, float] = {}   # static slot values, sent after every config
         self._last_resend = 0.0
 
         self.catalogue: list[dict[str, Any]] = []   # the devices from the server's hello
@@ -165,7 +187,7 @@ class Forwarder:
     async def update_instances(self, instances: list[dict[str, Any]]) -> None:
         """Replace the instance list and, when connected, tell the server right away."""
         self._instances = list(instances)
-        keys = {f"{i['id']}.{sid}" for i in instances for sid, e in i["sensors"].items() if "source" in e}
+        keys = {f"{i['id']}.{sid}" for i in instances for sid in i["sensors"]}
         for k in [k for k in self._pending if k not in keys]:
             del self._pending[k]
         for k in [k for k in self._last_sent if k not in keys]:
@@ -230,9 +252,13 @@ class Forwarder:
         """The instances the server's catalogue can accept.
 
         The server rejects a whole config for one bad entry, so anything it would not understand
-        (unknown device or sensor, a fixed value on a slot that takes none) is dropped here, with a
-        warning, instead of taking the other instances down with it.
+        (unknown device or sensor, a value on a slot that takes an entity, an entity on a static
+        slot) is dropped here, with a warning, instead of taking the other instances down with it.
+
+        A static slot is sent as `{"source": "static"}`; its value goes out in `states` afterwards,
+        so this also fills `self._statics` with the keys and values to push.
         """
+        self._statics = {}
         if not self.catalogue:
             return [dict(i) for i in self._instances]
         usable = []
@@ -244,12 +270,16 @@ class Forwarder:
             sensors: dict[str, Any] = {}
             for sid, entry in inst["sensors"].items():
                 slot = self.sensor(inst["device"], sid)
+                static = slot is not None and slot_is_static(slot)
                 if slot is None:
                     _LOGGER.warning("device %r has no sensor %r on this server; skipping it", inst["device"], sid)
-                elif "fixed" in entry and not slot["allow_fixed"]:
-                    _LOGGER.warning("%s.%s does not accept a fixed value; skipping it", inst["id"], sid)
-                elif slot.get("fixed_only") and "source" in entry:
+                elif "fixed" in entry and not static:
+                    _LOGGER.warning("%s.%s takes an entity, not a fixed value; skipping it", inst["id"], sid)
+                elif static and "fixed" not in entry:
                     _LOGGER.warning("%s.%s takes only a fixed value; skipping it", inst["id"], sid)
+                elif static:
+                    sensors[sid] = {"source": STATIC_SOURCE}
+                    self._statics[f"{inst['id']}.{sid}"] = float(entry["fixed"])
                 else:
                     sensors[sid] = entry
             if sensors:
@@ -263,8 +293,10 @@ class Forwarder:
         if limit and len(usable) > limit:
             _LOGGER.warning("server accepts at most %d instances; sending the first %d", limit, limit)
             usable = usable[:limit]
-        self._allowed = {f"{i['id']}.{sid}" for i in usable for sid, e in i["sensors"].items() if "source" in e}
+        self._allowed = {f"{i['id']}.{sid}" for i in usable for sid in i["sensors"]}
         await ws.send_json({"type": "config", "currency": self.currency, "instances": usable})
+        for key, value in self._statics.items():      # the server stores these from a `states` item
+            self.push(key, value)
 
     async def _expect_ack(self, ws: aiohttp.ClientWebSocketResponse, what: str) -> None:
         while True:
@@ -295,6 +327,11 @@ class Forwarder:
             except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ProtocolError) as err:
                 self.last_error = str(err) or type(err).__name__
                 _LOGGER.warning("Energy Hub connection problem: %s", self.last_error)
+            except Exception as err:  # noqa: BLE001
+                # Never let a bug end this task: it would stop every reading from this site, and
+                # asyncio does not report the exception while _tasks still holds the task.
+                self.last_error = f"{type(err).__name__}: {err}"
+                _LOGGER.exception("Energy Hub forwarder failed unexpectedly; retrying")
             finally:
                 self._ws = None
             if self.last_error and "same key" in self.last_error:
